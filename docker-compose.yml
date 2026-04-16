@@ -1,0 +1,52 @@
+version: '3.9'
+
+# Docker Compose configuration for local development
+# Starts PostgreSQL database for TutorLens AI
+#
+# Usage:
+#   docker-compose up -d        # Start services in background
+#   docker-compose down         # Stop and remove containers
+#   docker-compose logs -f db   # View database logs
+
+services:
+  # PostgreSQL Database
+  db:
+    image: postgres:16-alpine
+    container_name: tutorlens-db
+    
+    # Environment variables
+    environment:
+      POSTGRES_DB: tutorlens
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres  # ⚠️ Change in production!
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    
+    # Port mapping
+    ports:
+      - "5432:5432"
+    
+    # Volume for persistent data
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    
+    # Health check
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    
+    # Restart policy
+    restart: unless-stopped
+    
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+
+# Named volume for PostgreSQL persistence
+volumes:
+  postgres_data:
+    driver: local

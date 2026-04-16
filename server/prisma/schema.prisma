@@ -1,0 +1,161 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ============ CORE DATA MODELS ============
+
+/// Session represents a tutor interview session
+/// Persists across multiple API requests using sessionId
+model Session {
+  id              String   @id @default(cuid())
+  sessionId       String   @unique
+  
+  // Session lifecycle
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  completedAt     DateTime?
+  
+  // Session metadata
+  metadata        Json     @default("{}")  // Store client version, user agent, etc.
+  ipAddress       String // Support IPv6
+  
+  // Interview state
+  conversationMessages  ConversationMessage[]
+  evaluation            Evaluation?
+  
+  // Audit trail
+  auditLogs            AuditLog[]
+  
+  // Indexes for performance
+  @@index([sessionId])
+  @@index([createdAt])
+  @@index([completedAt])
+}
+
+/// ConversationMessage represents a single message in an interview
+/// Immutable record of the conversation history
+model ConversationMessage {
+  id              String   @id @default(cuid())
+  sessionId       String
+  session         Session  @relation(fields: [sessionId], references: [sessionId], onDelete: Cascade)
+  
+  // Message content
+  role            String   // 'user' or 'ai'
+  content         String   // Original message text
+  sanitizedContent String? // DOMPurified version (for audit trail)
+  
+  // Metadata
+  sequence        Int                     // Order in conversation (1, 2, 3...)
+  createdAt       DateTime @default(now())
+  
+  // Latency tracking (for optimization in Phase 9)
+  latencyMs       Int?                    // Response time from AI
+  tokenCount      Int?                    // For cost estimation
+  
+  // Audit
+  @@unique([sessionId, sequence])
+  @@index([sessionId])
+  @@index([role])
+}
+
+/// Evaluation represents the final assessment of a tutor candidate
+/// Generated once per session after interview completion
+model Evaluation {
+  id              String   @id @default(cuid())
+  sessionId       String   @unique
+  session         Session  @relation(fields: [sessionId], references: [sessionId], onDelete: Cascade)
+  
+  // Evaluation scores (0-10 scale)
+  clarityScore    Float
+  patienceScore   Float
+  warmthScore     Float
+  teachingScore   Float
+  overallScore    Float
+  
+  // Structured evaluation data
+  recommendation  String   // 'strongly_recommend', 'recommend', 'consider', 'pass'
+  strengths       String[] // Key strengths (array of strings)
+  improvements    String[] // Areas for improvement
+  summary         String   // Full evaluation text from LLM
+  
+  // Metadata
+  evaluatedAt     DateTime @default(now())
+  evaluatorModel  String   // LLM model used (for reproducibility)
+  
+  @@index([sessionId])
+  @@index([recommendation])
+  @@index([evaluatedAt])
+}
+
+/// AuditLog tracks all important events for compliance and debugging
+/// Required for GDPR/privacy audit trails in Phase 10
+model AuditLog {
+  id              String   @id @default(cuid())
+  sessionId       String?
+  session         Session? @relation(fields: [sessionId], references: [sessionId], onDelete: SetNull)
+  
+  // Event details
+  eventType       String   // 'interview_started', 'message_added', 'evaluation_generated', 'session_deleted'
+  eventData       Json     @default("{}")  // Flexible event-specific data
+  
+  // Metadata
+  timestamp       DateTime @default(now())
+  ipAddress       String?
+  
+  // This allows querying all events for a session
+  @@index([sessionId])
+  @@index([eventType])
+  @@index([timestamp])
+}
+
+/// SystemMetrics table for health checks and capacity planning
+/// Aggregates usage patterns for Phase 9 optimization
+model SystemMetrics {
+  id                        String   @id @default(cuid())
+  
+  // Snapshot timestamp
+  recordedAt                DateTime @default(now())
+  
+  // Groq API metrics
+  groqApiLatencyP50Ms       Float
+  groqApiLatencyP95Ms       Float
+  groqApiLatencyP99Ms       Float
+  groqApiErrorRate          Float    // 0.0-1.0
+  groqApiCallsPerMinute     Int
+  
+  // Interview metrics
+  averageInterviewDurationSec  Float
+  interviewsPerHour         Int
+  
+  // Evaluation metrics
+  averageEvaluationDurationSec Float
+  evaluationsPerHour        Int
+  evaluationErrorRate       Float
+  
+  // System load
+  activeSessionsCount       Int
+  totalSessionsCount        Int
+  averageMessagesPerSession Float
+  
+  @@index([recordedAt])
+}
+
+/// HealthCheckLog for monitoring database connectivity
+model HealthCheckLog {
+  id                String   @id @default(cuid())
+  timestamp         DateTime @default(now())
+  status            String   // 'success', 'failure'
+  databaseLatencyMs Int
+  errorMessage      String?
+  
+  @@index([timestamp])
+  @@index([status])
+}
