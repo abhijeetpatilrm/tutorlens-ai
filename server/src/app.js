@@ -81,13 +81,31 @@ function createApp({
   );
 
   // 2. CORS hardening - restrict to specific origins
+  const normalizeConfiguredOrigin = (origin) =>
+    String(origin || "").trim().replace(/\/+$/, "");
+
+  const matchesConfiguredOrigin = (requestOrigin, configuredOrigin) => {
+    if (!configuredOrigin) {
+      return false;
+    }
+
+    if (!configuredOrigin.includes("*")) {
+      return configuredOrigin === requestOrigin;
+    }
+
+    // Allow controlled wildcard patterns such as https://tutorlens-*.vercel.app
+    const escaped = configuredOrigin.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+    const wildcardRegex = new RegExp(`^${escaped.replace(/\*/g, "[^/]+")}$`);
+    return wildcardRegex.test(requestOrigin);
+  };
+
   const allowedOrigins = (
     process.env.ALLOWED_ORIGINS?.split(",") || [
       "http://localhost:5173",
       "http://localhost:3000",
     ]
   )
-    .map((origin) => origin.trim())
+    .map((origin) => normalizeConfiguredOrigin(origin))
     .filter(Boolean);
 
   const isLocalDevOrigin = (origin) => {
@@ -107,7 +125,9 @@ function createApp({
         }
 
         if (
-          allowedOrigins.includes(origin) ||
+          allowedOrigins.some((allowedOrigin) =>
+            matchesConfiguredOrigin(origin, allowedOrigin),
+          ) ||
           (process.env.NODE_ENV !== "production" && isLocalDevOrigin(origin))
         ) {
           return callback(null, true);
