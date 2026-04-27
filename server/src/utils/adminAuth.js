@@ -1,51 +1,55 @@
-const bcrypt = require('bcryptjs')
-const jwt = require('jsonwebtoken')
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
 
-const ADMIN_ROLE = 'admin'
+const ADMIN_ROLE = "admin";
 
 function getJwtSecret() {
-  const secret = process.env.JWT_SECRET
+  const secret = process.env.JWT_SECRET;
   if (!secret || secret.trim().length < 32) {
-    throw new Error('JWT_SECRET must be configured with at least 32 characters.')
+    throw new Error(
+      "JWT_SECRET must be configured with at least 32 characters.",
+    );
   }
 
-  return secret
+  return secret;
 }
 
 function getAdminEmail() {
-  const email = process.env.ADMIN_EMAIL || ''
+  const email = process.env.ADMIN_EMAIL || "";
   if (!email.trim()) {
-    throw new Error('ADMIN_EMAIL must be configured.')
+    throw new Error("ADMIN_EMAIL must be configured.");
   }
 
-  return email.trim().toLowerCase()
+  return email.trim().toLowerCase();
 }
 
 function getAdminPasswordHash() {
-  return process.env.ADMIN_PASSWORD_HASH || ''
+  return process.env.ADMIN_PASSWORD_HASH || "";
 }
 
 function getAdminPasswordFallback() {
-  return process.env.ADMIN_PASSWORD || ''
+  return process.env.ADMIN_PASSWORD || "";
 }
 
 function verifyAdminPassword(password) {
-  const hash = getAdminPasswordHash()
-  const fallbackPassword = getAdminPasswordFallback()
+  const hash = getAdminPasswordHash();
+  const fallbackPassword = getAdminPasswordFallback();
 
   if (hash) {
-    return bcrypt.compare(password, hash)
+    return bcrypt.compare(password, hash);
   }
 
   if (!fallbackPassword) {
-    throw new Error('ADMIN_PASSWORD_HASH or ADMIN_PASSWORD must be configured.')
+    throw new Error(
+      "ADMIN_PASSWORD_HASH or ADMIN_PASSWORD must be configured.",
+    );
   }
 
-  return Promise.resolve(password === fallbackPassword)
+  return Promise.resolve(password === fallbackPassword);
 }
 
 function createAdminToken(admin) {
-  const expiresIn = process.env.JWT_EXPIRES_IN || '12h'
+  const expiresIn = process.env.JWT_EXPIRES_IN || "12h";
 
   return jwt.sign(
     {
@@ -56,66 +60,67 @@ function createAdminToken(admin) {
     },
     getJwtSecret(),
     { expiresIn },
-  )
+  );
 }
 
 function authenticateAdmin(email, password) {
-  const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : ''
+  const normalizedEmail =
+    typeof email === "string" ? email.trim().toLowerCase() : "";
 
   if (!normalizedEmail || !password) {
-    return Promise.resolve(null)
+    return Promise.resolve(null);
   }
 
-  const expectedEmail = getAdminEmail()
+  const expectedEmail = getAdminEmail();
   if (normalizedEmail !== expectedEmail) {
-    return Promise.resolve(null)
+    return Promise.resolve(null);
   }
 
   return verifyAdminPassword(password).then((isValid) => {
     if (!isValid) {
-      return null
+      return null;
     }
 
     return {
       email: expectedEmail,
-      name: process.env.ADMIN_NAME || 'Recruiter Admin',
+      name: process.env.ADMIN_NAME || "Recruiter Admin",
       role: ADMIN_ROLE,
-    }
-  })
+    };
+  });
 }
 
 function verifyAdminToken(token) {
   if (!token) {
-    return null
+    return null;
   }
 
   try {
-    const decoded = jwt.verify(token, getJwtSecret())
+    const decoded = jwt.verify(token, getJwtSecret());
     if (decoded?.role !== ADMIN_ROLE) {
-      return null
+      return null;
     }
 
     return {
       email: decoded.email,
-      name: decoded.name || 'Recruiter Admin',
+      name: decoded.name || "Recruiter Admin",
       role: decoded.role,
-    }
+    };
   } catch {
-    return null
+    return null;
   }
 }
 
-function extractBearerToken(authorizationHeader = '') {
-  if (typeof authorizationHeader !== 'string') {
-    return ''
+function extractBearerToken(authorizationHeader = "") {
+  if (typeof authorizationHeader !== "string") {
+    return "";
   }
 
-  const [scheme, token] = authorizationHeader.split(' ')
-  if (scheme !== 'Bearer' || !token) {
-    return ''
+  const [scheme, token] = authorizationHeader.split(" ");
+  if (scheme !== "Bearer" || !token) {
+    return "";
   }
 
-  return token.trim()
+  return token.trim();
 }
 
 module.exports = {
@@ -123,4 +128,4 @@ module.exports = {
   createAdminToken,
   extractBearerToken,
   verifyAdminToken,
-}
+};

@@ -118,7 +118,8 @@ function sentryRequestHandler() {
 function sentryErrorHandler() {
   // If Sentry is not initialized, return no-op middleware
   if (!sentryInitialized) {
-    return (_err, _req, _res, next) => next()
+    // Preserve the original error so downstream handlers can format it.
+    return (err, _req, _res, next) => next(err)
   }
   return Sentry.Handlers.errorHandler()
 }

@@ -211,6 +211,59 @@ If you want database-backed shortlist storage later, you can enable PostgreSQL w
 - `POST /api/auth/login` - admin login
 - `GET /api/admin/evaluations` - protected shortlist data endpoint
 
+### Student Practice Mode (Phase 1 Contracts)
+
+Student Practice APIs are parallel to recruiter routes and do not modify recruiter behavior.
+
+- `GET /api/student/contracts` - returns request/response contracts for student endpoints
+- `POST /api/student/intake` - multipart upload intake (`resumeFile` PDF required, `jdFile` PDF/text optional, `jdText` optional)
+- `POST /api/student/interview/next` - returns next interview prompt (theory/coding/follow-up/wrap-up stage)
+- `POST /api/student/code/submit` - static code analysis for JavaScript, C, C++, Python (no execution)
+- `POST /api/student/evaluate` - returns explainable final feedback and deletes session practice data
+
+Student privacy policy for this flow:
+
+- Session data is ephemeral in memory.
+- After final feedback generation, student practice session data is deleted.
+- No runtime code execution or sandbox is used.
+- Upload limits are bounded (`3MB` per file, max `2` files) to prevent unbounded memory usage.
+
+Phase 3 orchestration details:
+
+- Deterministic interview state machine stages: `theory_round` -> `coding_round` -> `code_followup_round` -> `wrapup`.
+- Theory and code follow-up prompts are generated with structured JSON constraints (single focused question).
+- Coding round returns a `questionPack` that includes problem statement, constraints, examples, and evaluation expectations.
+- No code execution is attempted; code handling remains static-analysis only.
+
+Phase 5 workspace details:
+
+- Student interview workspace supports theory chat and coding answer entry.
+- Coding editor supports language switch: JavaScript, C, C++, Python.
+- Code is submitted as text to `/api/student/code/submit` for static analysis only.
+- Backend returns correctness-approach estimate, complexity reasoning, edge-case awareness, readability, and structure signals.
+- Follow-up questions are generated from submitted code decisions; no compile/run/execute behavior is used.
+
+Phase 6 feedback details:
+
+- Final student report includes five explainability dimensions: role alignment, technical fundamentals, problem-solving approach, code quality, and communication clarity.
+- Each dimension includes numeric score, a "why this score" explanation, and evidence snippets.
+- Report includes overall readiness summary and a prioritized improvement roadmap with concrete practice tasks.
+- Evidence is returned as concise response snippets and safe code excerpts for trust and transparency.
+- Student results rendering is separate from recruiter results flow to avoid regressions.
+
+Phase 7 privacy lifecycle details:
+
+- Student practice data lifecycle is ephemeral by design: intake artifacts, normalized context, interview turns, code submissions, and intermediate session data live only in memory.
+- On successful `/api/student/evaluate`, cleanup is triggered immediately after response delivery.
+- Defensive cleanup runs on evaluate failure/retry paths when configured, and abandoned sessions are auto-removed via TTL cleanup.
+- Minimal operational logging is used for student flows (masked session identifiers; no raw resume/JD content logging).
+
+Student privacy flags (safe defaults):
+
+- `STUDENT_PRIVACY_DELETE_AFTER_FEEDBACK=true`
+- `STUDENT_PRIVACY_DELETE_ON_EVALUATE_ERROR=true`
+- `STUDENT_PRIVACY_ABANDONED_SESSION_TTL_MS=2700000`
+
 ## Current State
 
 - Candidate interview flow is live.
